@@ -1,0 +1,20 @@
+
+{
+  "name": "lg12-vending-machine-api",
+  "version": "1.0.0",
+  "description": "Vending Machine Stock Management API - LG12",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "keywords": [
+    "vending-machine",
+    "nodejs",
+    "express",
+    "mongodb"
+  ],
+  "author": "LG12 Group",
+  "license": "ISC",
+  "type": "commonjs"
+}
