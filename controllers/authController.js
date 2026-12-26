@@ -8,7 +8,6 @@ const registerUser = async (req, res) => {
     try {
         const { name, email, password } = req.body;
 
-        // Check required fields
         if (!name || !email || !password) {
             return res.status(400).json({
                 success: false,
@@ -17,8 +16,10 @@ const registerUser = async (req, res) => {
         }
 
         // Check if email already exists
+        const normalizedEmail = email.toLowerCase().trim();
+
         const existingUser = await User.findOne({
-            email: email.toLowerCase().trim()
+            email: normalizedEmail
         });
 
         if (existingUser) {
@@ -31,10 +32,10 @@ const registerUser = async (req, res) => {
         // Hash password
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        // Create user (public registration always creates a customer)
+        // Public registration creates a customer
         const user = await User.create({
             name,
-            email: email.toLowerCase().trim(),
+            email: normalizedEmail,
             password: hashedPassword,
             role: "customer"
         });
@@ -51,10 +52,11 @@ const registerUser = async (req, res) => {
         });
 
     } catch (error) {
+        console.error("REGISTRATION ERROR:", error);
+
         return res.status(500).json({
             success: false,
-            message: "Registration failed",
-            error: error.message
+            message: "Registration failed. Please try again."
         });
     }
 };
@@ -72,9 +74,21 @@ const loginUser = async (req, res) => {
             });
         }
 
+        // Check JWT secret
+        if (!process.env.JWT_SECRET) {
+            console.error("LOGIN ERROR: JWT_SECRET is missing");
+
+            return res.status(500).json({
+                success: false,
+                message: "Server configuration error"
+            });
+        }
+
         // Find user by email
+        const normalizedEmail = email.toLowerCase().trim();
+
         const user = await User.findOne({
-            email: email.toLowerCase().trim()
+            email: normalizedEmail
         });
 
         if (!user) {
@@ -85,7 +99,10 @@ const loginUser = async (req, res) => {
         }
 
         // Compare password
-        const isMatch = await bcrypt.compare(password, user.password);
+        const isMatch = await bcrypt.compare(
+            password,
+            user.password
+        );
 
         if (!isMatch) {
             return res.status(401).json({
@@ -119,10 +136,11 @@ const loginUser = async (req, res) => {
         });
 
     } catch (error) {
+        console.error("LOGIN ERROR:", error);
+
         return res.status(500).json({
             success: false,
-            message: "Login failed",
-            error: error.message
+            message: "Login failed. Please try again."
         });
     }
 };
