@@ -3,6 +3,24 @@ const mongoose = require("mongoose");
 const Machine = require("../models/Machine");
 const Product = require("../models/Product");
 
+// Helper: clear stock when a slot's product no longer exists
+const cleanMachineSlots = async (machine) => {
+    let changed = false;
+
+    for (const slot of machine.slots) {
+        if (!slot.product && Number(slot.currentStock) !== 0) {
+            slot.currentStock = 0;
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        await machine.save();
+    }
+
+    return machine;
+};
+
 // Create machine
 const createMachine = async (req, res) => {
     try {
@@ -27,7 +45,9 @@ const createMachine = async (req, res) => {
             });
         }
 
-        const slotNumbers = (slots || []).map(slot => slot.slotNumber);
+        const slotNumbers = (slots || []).map(
+            slot => slot.slotNumber
+        );
 
         if (new Set(slotNumbers).size !== slotNumbers.length) {
             return res.status(400).json({
@@ -37,18 +57,28 @@ const createMachine = async (req, res) => {
         }
 
         for (const slot of slots || []) {
+            const currentStock = slot.currentStock ?? 0;
+
             if (
                 !Number.isInteger(slot.slotNumber) ||
                 slot.slotNumber < 1 ||
                 !Number.isInteger(slot.capacity) ||
                 slot.capacity < 1 ||
-                !Number.isInteger(slot.currentStock ?? 0) ||
-                (slot.currentStock ?? 0) < 0 ||
-                (slot.currentStock ?? 0) > slot.capacity
+                !Number.isInteger(currentStock) ||
+                currentStock < 0 ||
+                currentStock > slot.capacity
             ) {
                 return res.status(400).json({
                     success: false,
                     message: "Invalid slot number, capacity or stock"
+                });
+            }
+
+            // Empty slots must have zero stock
+            if (!slot.product && currentStock !== 0) {
+                return res.status(400).json({
+                    success: false,
+                    message: "An empty slot must have zero stock"
                 });
             }
 
@@ -60,7 +90,9 @@ const createMachine = async (req, res) => {
                     });
                 }
 
-                const productExists = await Product.findById(slot.product);
+                const productExists = await Product.findById(
+                    slot.product
+                );
 
                 if (!productExists) {
                     return res.status(404).json({
@@ -96,13 +128,18 @@ const getMachines = async (req, res) => {
     try {
         const machines = await Machine.find().populate("slots.product");
 
-        res.status(200).json({
+        for (const machine of machines) {
+            await cleanMachineSlots(machine);
+        }
+
+        return res.status(200).json({
             success: true,
             count: machines.length,
             machines
         });
+
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: error.message
         });
@@ -121,7 +158,9 @@ const getMachineById = async (req, res) => {
             });
         }
 
-        const machine = await Machine.findById(id).populate("slots.product");
+        const machine = await Machine.findById(id).populate(
+            "slots.product"
+        );
 
         if (!machine) {
             return res.status(404).json({
@@ -130,12 +169,15 @@ const getMachineById = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        await cleanMachineSlots(machine);
+
+        return res.status(200).json({
             success: true,
             machine
         });
+
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: error.message
         });
@@ -157,22 +199,30 @@ const updateMachine = async (req, res) => {
         const updates = {};
 
         if (req.body.name !== undefined) {
-            if (typeof req.body.name !== "string" || !req.body.name.trim()) {
+            if (
+                typeof req.body.name !== "string" ||
+                !req.body.name.trim()
+            ) {
                 return res.status(400).json({
                     success: false,
                     message: "Valid machine name is required"
                 });
             }
+
             updates.name = req.body.name.trim();
         }
 
         if (req.body.location !== undefined) {
-            if (typeof req.body.location !== "string" || !req.body.location.trim()) {
+            if (
+                typeof req.body.location !== "string" ||
+                !req.body.location.trim()
+            ) {
                 return res.status(400).json({
                     success: false,
                     message: "Valid machine location is required"
                 });
             }
+
             updates.location = req.body.location.trim();
         }
 
@@ -186,7 +236,10 @@ const updateMachine = async (req, res) => {
         const machine = await Machine.findByIdAndUpdate(
             id,
             updates,
-            { returnDocument: "after", runValidators: true }
+            {
+                returnDocument: "after",
+                runValidators: true
+            }
         );
 
         if (!machine) {
@@ -196,13 +249,14 @@ const updateMachine = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Machine updated successfully",
             machine
         });
+
     } catch (error) {
-        res.status(400).json({
+        return res.status(400).json({
             success: false,
             message: error.message
         });
@@ -230,12 +284,13 @@ const deleteMachine = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Machine deleted successfully"
         });
+
     } catch (error) {
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             message: error.message
         });
@@ -300,14 +355,19 @@ const refillSlot = async (req, res) => {
             });
         }
 
-        if (slot.product && slot.product.toString() !== productId) {
+        // If the slot has no product, discard any stale stock
+        if (!slot.product) {
+            slot.currentStock = 0;
+        } else if (slot.product.toString() !== productId) {
             return res.status(400).json({
                 success: false,
                 message: "Slot already contains a different product"
             });
         }
 
-        if (slot.currentStock + quantity > slot.capacity) {
+        const currentStock = Number(slot.currentStock || 0);
+
+        if (currentStock + quantity > slot.capacity) {
             return res.status(400).json({
                 success: false,
                 message: "Refill exceeds slot capacity"
@@ -315,17 +375,18 @@ const refillSlot = async (req, res) => {
         }
 
         slot.product = productId;
-        slot.currentStock += quantity;
+        slot.currentStock = currentStock + quantity;
 
         await machine.save();
 
-        res.status(200).json({
+        return res.status(200).json({
             success: true,
             message: "Slot refilled successfully",
             slot
         });
+
     } catch (error) {
-        res.status(400).json({
+        return res.status(400).json({
             success: false,
             message: error.message
         });

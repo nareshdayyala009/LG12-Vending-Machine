@@ -1,6 +1,7 @@
 
 const mongoose = require("mongoose");
 const Product = require("../models/Product");
+const Machine = require("../models/Machine");
 
 // Create product
 const createProduct = async (req, res) => {
@@ -130,6 +131,7 @@ const updateProduct = async (req, res) => {
                     message: "Product name must be a non-empty string"
                 });
             }
+
             updates.name = name.trim();
         }
 
@@ -140,6 +142,7 @@ const updateProduct = async (req, res) => {
                     message: "Category must be a non-empty string"
                 });
             }
+
             updates.category = category.trim();
         }
 
@@ -155,6 +158,7 @@ const updateProduct = async (req, res) => {
                     message: "Price must be a valid non-negative number"
                 });
             }
+
             updates.price = Number(price);
         }
 
@@ -199,7 +203,7 @@ const updateProduct = async (req, res) => {
     }
 };
 
-// Delete product
+// Delete product and clear all machine slot references
 const deleteProduct = async (req, res) => {
     try {
         const { id } = req.params;
@@ -211,7 +215,7 @@ const deleteProduct = async (req, res) => {
             });
         }
 
-        const product = await Product.findByIdAndDelete(id);
+        const product = await Product.findById(id);
 
         if (!product) {
             return res.status(404).json({
@@ -220,9 +224,37 @@ const deleteProduct = async (req, res) => {
             });
         }
 
+        // Find machines containing this product
+        const machines = await Machine.find({
+            "slots.product": id
+        });
+
+        // Remove product and reset stock in matching slots
+        for (const machine of machines) {
+            let changed = false;
+
+            for (const slot of machine.slots) {
+                if (
+                    slot.product &&
+                    slot.product.toString() === id
+                ) {
+                    slot.product = null;
+                    slot.currentStock = 0;
+                    changed = true;
+                }
+            }
+
+            if (changed) {
+                await machine.save();
+            }
+        }
+
+        // Delete product after clearing machine references
+        await Product.findByIdAndDelete(id);
+
         return res.status(200).json({
             success: true,
-            message: "Product deleted successfully"
+            message: "Product deleted and machine slots cleared successfully"
         });
 
     } catch (error) {

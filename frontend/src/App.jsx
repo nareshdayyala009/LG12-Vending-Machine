@@ -49,12 +49,10 @@ function App() {
   const [refillMessage, setRefillMessage] = useState("");
   const [refillError, setRefillError] = useState("");
 
-  // Login
   const handleLogin = async (event) => {
     event.preventDefault();
     setLoginLoading(true);
     setLoginError("");
-
     try {
       const response = await fetch(`${API_URL}/auth/login`, {
         method: "POST",
@@ -62,11 +60,9 @@ function App() {
         body: JSON.stringify({ email, password }),
       });
       const data = await response.json();
-
       if (!response.ok || !data.success || !data.token) {
         throw new Error(data.message || "Login failed");
       }
-
       sessionStorage.setItem("vending_token", data.token);
       sessionStorage.setItem("vending_user", JSON.stringify(data.user));
       setToken(data.token);
@@ -79,7 +75,6 @@ function App() {
     }
   };
 
-  // Logout
   function handleLogout() {
     sessionStorage.removeItem("vending_token");
     sessionStorage.removeItem("vending_user");
@@ -91,13 +86,10 @@ function App() {
     setSelectedRefillSlot(null);
   }
 
-  // Fetch protected API data
   const fetchDashboardData = async () => {
     if (!token) return;
-
     setLoading(true);
     setError("");
-
     try {
       const headers = { Authorization: `Bearer ${token}` };
       const [productResponse, machineResponse] = await Promise.all([
@@ -106,19 +98,16 @@ function App() {
       ]);
       const productData = await productResponse.json();
       const machineData = await machineResponse.json();
-
       if (productResponse.status === 401 || machineResponse.status === 401) {
         handleLogout();
         throw new Error("Your session expired. Please log in again.");
       }
-
       if (!productResponse.ok || !productData.success) {
         throw new Error(productData.message || "Could not load products");
       }
       if (!machineResponse.ok || !machineData.success) {
         throw new Error(machineData.message || "Could not load machines");
       }
-
       setProducts(productData.products || []);
       setMachines(machineData.machines || []);
     } catch (err) {
@@ -133,7 +122,6 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  // API helper for product and machine operations
   const productRequest = async (url, method = "GET", body = null) => {
     const response = await fetch(`${API_URL}${url}`, {
       method,
@@ -144,7 +132,6 @@ function App() {
       ...(body && { body: JSON.stringify(body) }),
     });
     const data = await response.json();
-
     if (response.status === 401) {
       handleLogout();
       throw new Error("Session expired. Please log in again.");
@@ -155,7 +142,6 @@ function App() {
     return data;
   };
 
-  // Product form helpers
   const resetProductForm = () => {
     setProductName("");
     setProductCategory("");
@@ -188,7 +174,6 @@ function App() {
     setProductSaving(true);
     setProductError("");
     setProductMessage("");
-
     const isEditing = Boolean(editingProduct);
     const productData = {
       name: productName.trim(),
@@ -196,7 +181,6 @@ function App() {
       price: Number(productPrice),
       description: productDescription.trim(),
     };
-
     if (!productData.name || !productData.category || productPrice === "") {
       setProductError("Name, category and price are required.");
       setProductSaving(false);
@@ -207,7 +191,6 @@ function App() {
       setProductSaving(false);
       return;
     }
-
     try {
       if (isEditing) {
         await productRequest(`/products/${editingProduct._id}`, "PUT", productData);
@@ -227,7 +210,6 @@ function App() {
   const handleDeleteProduct = async (product) => {
     const confirmed = window.confirm(`Are you sure you want to delete "${product.name}"?`);
     if (!confirmed) return;
-
     setProductError("");
     setProductMessage("");
     try {
@@ -239,7 +221,6 @@ function App() {
     }
   };
 
-  // Machine form helpers
   const resetMachineForm = () => {
     setEditingMachine(null);
     setMachineName("");
@@ -264,7 +245,6 @@ function App() {
       `Are you sure you want to delete "${machine.name}"? Its machine record and all its slots will be deleted.`
     );
     if (!confirmed) return;
-
     setMachineError("");
     setMachineMessage("");
     try {
@@ -305,7 +285,6 @@ function App() {
     setMachineSaving(true);
     setMachineError("");
     setMachineMessage("");
-
     const isEditing = Boolean(editingMachine);
     const slotsData = machineSlots.map((slot) => ({
       slotNumber: slot.slotNumber,
@@ -313,13 +292,11 @@ function App() {
       capacity: Number(slot.capacity),
       currentStock: Number(slot.currentStock),
     }));
-
     if (!machineName.trim() || !machineLocation.trim()) {
       setMachineError("Machine name and location are required.");
       setMachineSaving(false);
       return;
     }
-
     const invalidSlot =
       !isEditing &&
       slotsData.some(
@@ -330,13 +307,11 @@ function App() {
           slot.currentStock < 0 ||
           slot.currentStock > slot.capacity
       );
-
     if (invalidSlot) {
       setMachineError("Check slot capacity and stock. Stock cannot exceed capacity.");
       setMachineSaving(false);
       return;
     }
-
     try {
       const response = await fetch(
         isEditing ? `${API_URL}/machines/${editingMachine._id}` : `${API_URL}/machines`,
@@ -354,7 +329,6 @@ function App() {
         }
       );
       const data = await response.json();
-
       if (response.status === 401) {
         handleLogout();
         throw new Error("Session expired. Please log in again.");
@@ -364,7 +338,6 @@ function App() {
           data.message || (isEditing ? "Could not update machine." : "Could not create machine.")
         );
       }
-
       resetMachineForm();
       await fetchDashboardData();
       setMachineMessage(isEditing ? "Machine updated successfully!" : "Machine created successfully!");
@@ -375,7 +348,6 @@ function App() {
     }
   };
 
-  // Flatten machine slots for the stock table
   const slots = useMemo(
     () =>
       machines.flatMap((machine) =>
@@ -389,17 +361,14 @@ function App() {
     [machines]
   );
 
-  // Refill machine slot
   const handleRefillStock = async (event) => {
     event.preventDefault();
     setRefillError("");
     setRefillMessage("");
-
     if (!selectedRefillSlot) {
       setRefillError("Please select a slot to refill.");
       return;
     }
-
     const quantity = Number(refillQuantity);
     if (!refillProductId) {
       setRefillError("Please select a product.");
@@ -409,14 +378,12 @@ function App() {
       setRefillError("Enter a valid positive whole number.");
       return;
     }
-
     const availableCapacity =
       Number(selectedRefillSlot.capacity) - Number(selectedRefillSlot.currentStock);
     if (quantity > availableCapacity) {
       setRefillError(`Only ${availableCapacity} units can be added.`);
       return;
     }
-
     setRefillSaving(true);
     try {
       const response = await fetch(
@@ -431,7 +398,6 @@ function App() {
         }
       );
       const data = await response.json();
-
       if (response.status === 401) {
         handleLogout();
         throw new Error("Session expired. Please log in again.");
@@ -442,7 +408,6 @@ function App() {
       if (!response.ok || !data.success) {
         throw new Error(data.message || "Refill failed.");
       }
-
       await fetchDashboardData();
       setRefillMessage("Stock refilled successfully!");
       setSelectedRefillSlot(null);
@@ -455,7 +420,6 @@ function App() {
     }
   };
 
-  // Calculate product inventory
   const productInventory = useMemo(
     () =>
       products.map((product) => {
@@ -480,7 +444,6 @@ function App() {
     { name: "Slots & Stock", icon: "▥" },
   ];
 
-  // Login screen
   if (!token) {
     return (
       <div className="login-page">
@@ -494,7 +457,6 @@ function App() {
           </div>
           <h1>Welcome back!</h1>
           <p className="login-description">Sign in to manage your vending machine inventory.</p>
-
           <label htmlFor="email">Email address</label>
           <input
             id="email"
@@ -504,7 +466,6 @@ function App() {
             onChange={(event) => setEmail(event.target.value)}
             required
           />
-
           <label htmlFor="password">Password</label>
           <input
             id="password"
@@ -514,7 +475,6 @@ function App() {
             onChange={(event) => setPassword(event.target.value)}
             required
           />
-
           {loginError && <p className="error-message">{loginError}</p>}
           <button className="login-button" type="submit" disabled={loginLoading}>
             {loginLoading ? "Signing in..." : "Sign In"}
@@ -522,6 +482,17 @@ function App() {
           <p className="login-footer">Vending Machine Stock Management System</p>
         </form>
       </div>
+    );
+  }
+
+  if (user?.role === "customer") {
+    return (
+      <CustomerDashboard
+        products={productInventory}
+        machines={machines}
+        user={user}
+        onLogout={handleLogout}
+      />
     );
   }
 
@@ -535,7 +506,6 @@ function App() {
             <span>STOCK MANAGEMENT</span>
           </div>
         </div>
-
         <p className="menu-label">MAIN MENU</p>
         <nav>
           {navigation.map((item) => (
@@ -549,7 +519,6 @@ function App() {
             </button>
           ))}
         </nav>
-
         <div className="sidebar-bottom">
           <div className="help-card">
             <span>Need help?</span>
@@ -588,7 +557,6 @@ function App() {
 
         {!loading && !error && (
           <>
-            {/* Dashboard */}
             {activePage === "Dashboard" && (
               <>
                 <section className="welcome">
@@ -599,14 +567,12 @@ function App() {
                   </div>
                   <div className="welcome-icon">📊</div>
                 </section>
-
                 <section className="stats-grid">
                   <StatCard title="Total Machines" value={machines.length} note="Registered machines" icon="▤" />
                   <StatCard title="Total Products" value={products.length} note="Registered products" icon="▣" />
                   <StatCard title="Total Stock" value={totalStock} note={`Out of ${totalCapacity} total capacity`} icon="▥" />
                   <StatCard title="Low Stock Alerts" value={lowStockProducts.length} note="Products need attention" icon="⚠" warning />
                 </section>
-
                 <section className="content-grid">
                   <div className="panel machine-panel">
                     <div className="panel-heading">
@@ -630,7 +596,6 @@ function App() {
                       {machines.length === 0 && <p className="empty-message">No machines registered.</p>}
                     </div>
                   </div>
-
                   <div className="panel alert-panel">
                     <div className="panel-heading">
                       <div>
@@ -655,7 +620,6 @@ function App() {
               </>
             )}
 
-            {/* Products */}
             {activePage === "Products" && (
               <section className="panel page-panel">
                 <div className="panel-heading">
@@ -665,26 +629,19 @@ function App() {
                   </div>
                   <button className="primary-button" onClick={openAddProduct}>+ Add Product</button>
                 </div>
-
                 {productMessage && <p className="success-message">{productMessage}</p>}
                 {productError && <p className="error-message">{productError}</p>}
-
                 {showProductForm && (
                   <form className="product-form" onSubmit={handleSaveProduct}>
                     <h3>{editingProduct ? "Edit Product" : "Add New Product"}</h3>
-
                     <label htmlFor="product-name">Product name *</label>
                     <input id="product-name" value={productName} onChange={(e) => setProductName(e.target.value)} placeholder="e.g. Pepsi" required />
-
                     <label htmlFor="product-category">Category *</label>
                     <input id="product-category" value={productCategory} onChange={(e) => setProductCategory(e.target.value)} placeholder="e.g. Cold Drink" required />
-
                     <label htmlFor="product-price">Price (₹) *</label>
                     <input id="product-price" type="number" min="0" step="0.01" value={productPrice} onChange={(e) => setProductPrice(e.target.value)} placeholder="e.g. 40" required />
-
                     <label htmlFor="product-description">Description</label>
                     <textarea id="product-description" value={productDescription} onChange={(e) => setProductDescription(e.target.value)} placeholder="Optional product description" rows="3" />
-
                     {productError && <p className="error-message">{productError}</p>}
                     <div className="form-actions">
                       <button type="submit" className="primary-button" disabled={productSaving}>
@@ -694,14 +651,12 @@ function App() {
                     </div>
                   </form>
                 )}
-
                 <div className="panel-heading product-list-heading">
                   <div>
                     <h3>All Products</h3>
                     <p>{products.length} registered products</p>
                   </div>
                 </div>
-
                 <div className="table-wrapper">
                   <table>
                     <thead>
@@ -716,7 +671,7 @@ function App() {
                           <tr key={product._id}>
                             <td><strong>{product.name}</strong></td>
                             <td>{product.category}</td>
-                            <td>₹{product.price}</td>
+                            <td>₹{Number(product.price).toFixed(2)}</td>
                             <td>{product.stock}</td>
                             <td>{product.capacity}</td>
                             <td><span className={isLow ? "low-badge" : "good-badge"}>{isLow ? "Low Stock" : "In Stock"}</span></td>
@@ -736,7 +691,6 @@ function App() {
               </section>
             )}
 
-            {/* Machines */}
             {activePage === "Machines" && (
               <section className="panel page-panel">
                 <div className="panel-heading">
@@ -755,27 +709,21 @@ function App() {
                     + Add Machine
                   </button>
                 </div>
-
                 {machineMessage && <p className="success-message">{machineMessage}</p>}
                 {machineError && <p className="error-message">{machineError}</p>}
-
                 {showMachineForm && (
                   <form className="product-form machine-form" onSubmit={handleSaveMachine}>
                     <h3>{editingMachine ? "Edit Vending Machine" : "Add New Vending Machine"}</h3>
-
                     <label htmlFor="machine-name">Machine name *</label>
                     <input id="machine-name" value={machineName} onChange={(e) => setMachineName(e.target.value)} placeholder="e.g. Vending Machine 4" required />
-
                     <label htmlFor="machine-location">Location *</label>
                     <input id="machine-location" value={machineLocation} onChange={(e) => setMachineLocation(e.target.value)} placeholder="e.g. NIAT College Campus" required />
-
                     {!editingMachine && (
                       <>
                         <div className="machine-slot-heading">
                           <h3>Configure Slots</h3>
                           <button type="button" className="light-button" onClick={addMachineSlot}>+ Add Slot</button>
                         </div>
-
                         {machineSlots.map((slot) => (
                           <div className="machine-slot-form" key={slot.slotNumber}>
                             <div className="machine-slot-title">
@@ -784,7 +732,6 @@ function App() {
                                 <button type="button" className="delete-button" onClick={() => removeMachineSlot(slot.slotNumber)}>Remove</button>
                               )}
                             </div>
-
                             <label htmlFor={`slot-product-${slot.slotNumber}`}>Product</label>
                             <select
                               id={`slot-product-${slot.slotNumber}`}
@@ -794,7 +741,6 @@ function App() {
                               <option value="">Empty slot</option>
                               {products.map((product) => <option key={product._id} value={product._id}>{product.name}</option>)}
                             </select>
-
                             <div className="slot-input-grid">
                               <div>
                                 <label htmlFor={`capacity-${slot.slotNumber}`}>Capacity *</label>
@@ -810,7 +756,6 @@ function App() {
                         {machineError && <p className="error-message">{machineError}</p>}
                       </>
                     )}
-
                     <div className="form-actions">
                       <button type="submit" className="primary-button" disabled={machineSaving}>
                         {machineSaving ? "Saving..." : editingMachine ? "Update Machine" : "Save Machine"}
@@ -819,7 +764,6 @@ function App() {
                     </div>
                   </form>
                 )}
-
                 {machines.map((machine) => (
                   <div className="machine-row machine-page-row" key={machine._id}>
                     <div className="machine-icon">▤</div>
@@ -838,7 +782,6 @@ function App() {
               </section>
             )}
 
-            {/* Slots and Stock - includes refill feature */}
             {activePage === "Slots & Stock" && (
               <section className="panel page-panel">
                 <div className="panel-heading">
@@ -848,15 +791,12 @@ function App() {
                   </div>
                   <span className="table-total">{slots.length} slots</span>
                 </div>
-
                 {refillMessage && <p className="success-message">{refillMessage}</p>}
                 {refillError && <p className="error-message">{refillError}</p>}
-
                 {selectedRefillSlot && (
                   <form className="product-form" onSubmit={handleRefillStock}>
                     <h3>Refill Stock</h3>
                     <p>{selectedRefillSlot.machineName} — Slot {selectedRefillSlot.slotNumber}</p>
-
                     <label htmlFor="refill-product">Select Product *</label>
                     <select
                       id="refill-product"
@@ -869,7 +809,6 @@ function App() {
                         <option key={product._id} value={product._id}>{product.name}</option>
                       ))}
                     </select>
-
                     <label htmlFor="refill-quantity">Refill Quantity *</label>
                     <input
                       id="refill-quantity"
@@ -881,11 +820,9 @@ function App() {
                       onChange={(e) => setRefillQuantity(e.target.value)}
                       required
                     />
-
                     <p>
                       Available capacity: {Number(selectedRefillSlot.capacity) - Number(selectedRefillSlot.currentStock)}
                     </p>
-
                     <div className="form-actions">
                       <button type="submit" className="primary-button" disabled={refillSaving || products.length === 0}>
                         {refillSaving ? "Refilling..." : "Confirm Refill"}
@@ -904,7 +841,6 @@ function App() {
                     </div>
                   </form>
                 )}
-
                 <div className="table-wrapper">
                   <table>
                     <thead>
@@ -929,8 +865,8 @@ function App() {
                             </td>
                             <td>
                               <button
-                                className="edit-button"disabled={products.length === 0}
-                                
+                                className="edit-button"
+                                disabled={products.length === 0}
                                 onClick={() => {
                                   setSelectedRefillSlot(slot);
                                   setRefillProductId(slot.product?._id || "");
@@ -953,11 +889,169 @@ function App() {
             )}
           </>
         )}
-
         <footer>
           Vending Machine Stock Management System <span>•</span> Built with React
         </footer>
       </main>
+    </div>
+  );
+}
+
+function CustomerDashboard({ products, machines, user, onLogout }) {
+  const [cart, setCart] = useState({});
+  const [notice, setNotice] = useState("");
+  const [toast, setToast] = useState("");
+
+useEffect(() => {
+  if (!toast) return;
+
+  const timer = setTimeout(() => {
+    setToast("");
+  }, 2000);
+
+  return () => clearTimeout(timer);
+}, [toast]);
+  const [activeTab, setActiveTab] = useState("shop");
+
+  const cartItems = products
+    .filter((product) => (cart[product._id] || 0) > 0)
+    .map((product) => ({ ...product, quantity: cart[product._id] }));
+  const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+  const cartTotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+  const updateQuantity = (product, change) => {
+    setNotice("");
+    setCart((previous) => {
+      const current = previous[product._id] || 0;
+      const next = Math.max(0, Math.min(product.stock, current + change));
+      return { ...previous, [product._id]: next };
+    });
+  };
+  const handleAddToCart = (product) => {
+  updateQuantity(product, 1);
+  setToast(`${product.name} added to cart successfully!`);
+};
+  const handleDemoCheckout = () => {
+    setNotice("Demo only: your cart is ready, but orders and payments are not connected to the backend yet. No stock has been deducted.");
+  };
+
+  return (
+    <div className="customer-app">
+      <header className="customer-header">
+        <div className="customer-brand">
+          <div className="brand-icon">V</div>
+          <div><h2>Vendora</h2><span>VENDING STORE</span></div>
+        </div>
+        <div className="customer-header-actions">
+          <span className="customer-greeting">Hi, {user?.name || "Customer"}</span>
+          <button className="customer-cart-button" onClick={() => setActiveTab("cart")}>🛒 Cart ({cartCount})</button>
+          <button className="customer-logout" onClick={onLogout}>Logout</button>
+        </div>
+      </header>
+
+      <main className="customer-main">
+        <section className="customer-hero">
+          <div>
+            <p className="eyebrow">QUICK • EASY • CONVENIENT</p>
+            <h1>Good things, just a tap away.</h1>
+            <p>Browse available products from our vending machines.</p>
+          </div>
+          <div className="customer-hero-icon">🥤</div>
+        </section>
+
+        <div className="customer-tabs">
+          <button className={activeTab === "shop" ? "active" : ""} onClick={() => setActiveTab("shop")}>Shop products</button>
+          <button className={activeTab === "cart" ? "active" : ""} onClick={() => setActiveTab("cart")}>My cart ({cartCount})</button>
+        </div>
+
+        {notice && <p className="customer-notice">{notice}</p>}
+
+        {activeTab === "shop" && (
+          <>
+            <div className="customer-section-heading">
+              <div><h2>Available products</h2><p>Live stock information from vending machines</p></div>
+              <span>{products.filter((p) => p.stock > 0).length} available</span>
+            </div>
+            <div className="customer-product-grid">
+              {products.map((product) => (
+                <article className="customer-product-card" key={product._id}>
+                  <div className="customer-product-art">🥤</div>
+                  <div className="customer-product-details">
+                    <span className="customer-category">{product.category || "Product"}</span>
+                    <h3>{product.name}</h3>
+                    <p className="customer-description">{product.description || "Available at our vending machines."}</p>
+                    <div className="customer-product-bottom">
+                      <strong>₹{Number(product.price || 0).toFixed(2)}</strong>
+                      <span className={product.stock > 0 ? "customer-stock" : "customer-out-stock"}>
+                        {product.stock > 0 ? `${product.stock} in stock` : "Out of stock"}
+                      </span>
+                    </div>
+                    <button
+                      className="customer-add-button"
+                      onClick={() => handleAddToCart(product)}
+                      disabled={product.stock <= 0 || (cart[product._id] || 0) >= product.stock}
+                    >
+                      {(cart[product._id] || 0) >= product.stock && product.stock > 0 ? "Stock limit reached" : "Add to cart"}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+            {products.length === 0 && <p className="empty-message customer-empty">No products are listed yet.</p>}
+          </>
+        )}
+
+        {activeTab === "cart" && (
+          <section className="customer-cart-panel">
+            <div className="customer-section-heading">
+              <div><h2>Your shopping cart</h2><p>Review your selected products</p></div>
+              <span>{cartCount} items</span>
+            </div>
+            {cartItems.length === 0 ? (
+              <div className="customer-empty-cart"><div>🛒</div><h3>Your cart is empty</h3><p>Browse products and add something you like.</p><button className="primary-button" onClick={() => setActiveTab("shop")}>Continue shopping</button></div>
+            ) : (
+              <>
+                <div className="customer-cart-list">
+                  {cartItems.map((item) => (
+                    <div className="customer-cart-row" key={item._id}>
+                      <div className="customer-cart-art">🥤</div>
+                      <div className="customer-cart-info"><strong>{item.name}</strong><span>₹{Number(item.price || 0).toFixed(2)} each</span></div>
+                      <div className="customer-quantity">
+                        <button onClick={() => updateQuantity(item, -1)} aria-label={`Remove one ${item.name}`}>−</button>
+                        <strong>{item.quantity}</strong>
+                        <button onClick={() => updateQuantity(item, 1)} disabled={item.quantity >= item.stock} aria-label={`Add one ${item.name}`}>+</button>
+                      </div>
+                      <strong className="customer-line-total">₹{(item.price * item.quantity).toFixed(2)}</strong>
+                    </div>
+                  ))}
+                </div>
+                <div className="customer-cart-summary">
+                  <div><span>Subtotal</span><strong>₹{cartTotal.toFixed(2)}</strong></div>
+                  <div><span>Total</span><strong>₹{cartTotal.toFixed(2)}</strong></div>
+                  <button className="customer-checkout-button" onClick={handleDemoCheckout}>Proceed to checkout</button>
+                  <p>Demo checkout only. No payment or stock update is performed.</p>
+                </div>
+              </>
+            )}
+          </section>
+        )}
+
+        <section className="customer-machine-strip">
+          <strong>Our vending locations</strong>
+          <span>{machines.length} machine{machines.length === 1 ? "" : "s"} registered</span>
+          <div>{machines.map((machine) => <span key={machine._id}>📍 {machine.name} — {machine.location}</span>)}</div>
+        </section>
+      </main>
+      <footer className="customer-footer">
+  Vendora <span>•</span> Convenient vending, made simple
+  </footer>
+
+         {toast && (
+        <div className="customer-toast">
+          <span>✓</span>
+          {toast}
+        </div>
+      )}
     </div>
   );
 }
@@ -982,7 +1076,6 @@ function ProductTable({ products }) {
           <p>Current inventory levels from MongoDB</p>
         </div>
       </div>
-
       <div className="table-wrapper">
         <table>
           <thead>
@@ -1011,7 +1104,6 @@ function ProductTable({ products }) {
           </tbody>
         </table>
       </div>
-
       {products.length === 0 && <p className="empty-message">No products registered.</p>}
     </div>
   );
