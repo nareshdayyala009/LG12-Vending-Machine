@@ -11,21 +11,21 @@ const machineRoutes = require("./routes/machineRoutes");
 
 const app = express();
 
-// Allow React frontend to communicate with backend
+// Allow local frontend and deployed Vercel frontend
+const allowedOrigins = [
+    "http://localhost:5173",
+    process.env.FRONTEND_URL
+].filter(Boolean);
+
 app.use(cors({
-    origin: "http://localhost:5173"
+    origin: allowedOrigins
 }));
 
-// Middleware to read JSON request bodies
 app.use(express.json());
 
-// Authentication routes
+// API routes
 app.use("/api/auth", authRoutes);
-
-// Product CRUD routes
 app.use("/api/products", productRoutes);
-
-// Machine and slot routes
 app.use("/api/machines", machineRoutes);
 
 // Welcome route
@@ -40,11 +40,16 @@ app.get("/", (req, res) => {
 const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
-    await connectDB();
+    try {
+        await connectDB();
 
-    app.listen(PORT, () => {
-        console.log(`Server running on port ${PORT}`);
-    });
+        app.listen(PORT, "0.0.0.0", () => {
+            console.log(`Server running on port ${PORT}`);
+        });
+    } catch (error) {
+        console.error("Failed to start server:", error.message);
+        process.exit(1);
+    }
 };
 
 startServer();
